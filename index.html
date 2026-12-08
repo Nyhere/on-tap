@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ôn Tập Cá Nhân</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1d2330;--mu:#667085;--pr:#2f6fed;--ok:#1a9d5a;--no:#d92d20;--bd:#e3e6ec}
+@media(prefers-color-scheme:dark){:root{--bg:#14171d;--card:#1d222b;--tx:#e8ebf1;--mu:#98a2b3;--pr:#6d9bff;--ok:#3ccf8a;--no:#ff6b60;--bd:#2c3340}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:14px 16px 0;max-width:860px;margin:auto}h1{font-size:20px;margin:0 0 8px}
+nav{display:flex;gap:6px;flex-wrap:wrap}nav button{flex:1;min-width:80px}
+main{max-width:860px;margin:auto;padding:12px 16px 60px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:12px}
+h2{font-size:17px;margin:0 0 10px}h3{margin:12px 0 4px;font-size:16px}h4{margin:8px 0 2px}
+button,select,input,textarea{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px 12px}
+input,select,textarea{width:100%;margin:2px 0 8px}textarea{min-height:70px}
+input[type=checkbox],input[type=radio]{width:auto}
+button{cursor:pointer}button:hover{border-color:var(--pr)}button.on,button.pri{background:var(--pr);color:#fff;border-color:var(--pr)}
+button.del{color:var(--no)}label{font-size:13px;color:var(--mu);display:block}
+.mu{color:var(--mu);font-size:13px}.row{display:flex;gap:10px}.row>div{flex:1}
+.row2{display:flex;gap:8px;margin-top:12px}.row2 button{flex:1}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{background:var(--bg);border-radius:10px;padding:10px;text-align:center}.stat b{display:block;font-size:22px}
+.top{display:flex;justify-content:space-between;margin-bottom:8px}.tm{font-weight:700;color:var(--pr)}
+.q{font-size:17px;font-weight:600}
+.opt{border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin:6px 0;cursor:pointer}
+.opt.sel{border-color:var(--pr);background:color-mix(in srgb,var(--pr) 12%,transparent)}
+.opt.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.opt.no{border-color:var(--no);background:color-mix(in srgb,var(--no) 14%,transparent)}
+.grid{display:flex;flex-wrap:wrap;gap:6px}.n{width:32px;height:32px;display:grid;place-items:center;border:1px solid var(--bd);border-radius:8px;cursor:pointer}
+.n.d{background:var(--pr);color:#fff}.n.c{outline:2px solid var(--tx)}
+.bar{height:8px;background:var(--bg);border-radius:4px;overflow:hidden;margin:2px 0 8px}.bar i{display:block;height:100%;background:var(--ok)}
+.it{border-bottom:1px solid var(--bd);padding:8px 0;display:flex;gap:8px;justify-content:space-between;align-items:flex-start}
+.big{font-size:34px;font-weight:800;text-align:center}li{display:list-item;margin-left:18px}
+</style></head><body>
+<header><h1>📚 Ôn Tập Cá Nhân</h1>
+<nav><button data-t="home" onclick="go('home')">Tổng quan</button><button data-t="exam" onclick="go('exam')">Làm bài</button><button data-t="bank" onclick="go('bank')">Câu hỏi</button><button data-t="imp" onclick="go('imp')">Import</button><button data-t="docs" onclick="go('docs')">Tài liệu</button><button data-t="hist" onclick="go('hist')">Lịch sử</button></nav></header>
+<main id="main"></main>
+<script>
+// ===== 1. DỮ LIỆU: lưu trong localStorage của trình duyệt =====
+const K='ontap_v1';
+let DB={qs:[],hist:[],docs:[],wrong:{},key:'',model:'claude-sonnet-4-6'};
+try{Object.assign(DB,JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(DB))}catch(e){alert('Bộ nhớ đầy, hãy xuất sao lưu rồi xoá bớt.')}};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const md=s=>esc(s).replace(/^#{1,2} (.*)$/gm,'<h3>$1</h3>').replace(/^### (.*)$/gm,'<h4>$1</h4>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^[-*] (.*)$/gm,'<li>$1</li>').replace(/\n/g,'<br>');
+const topics=()=>[...new Set(DB.qs.map(q=>q.t||'Chung'))];
+let tab='home',E=null,T=null,DV=null,BF={s:'',t:''};
+
+// Chuẩn hoá 1 câu hỏi: {q, o:[đáp án], a:chỉ số đúng (0-based), t:chủ đề, e:giải thích}
+function norm(o){
+  if(!o||!o.q)return null;
+  const opts=(o.o||o.options||[]).map(String).filter(x=>x.trim());
+  let a=o.a;
+  if(typeof a==='string'){a=a.trim();a=/^[A-Za-z]$/.test(a)?a.toUpperCase().charCodeAt(0)-65:(+a-1)}
+  if(opts.length<2||!(a>=0&&a<opts.length))return null;
+  return{id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),q:String(o.q).trim(),o:opts,a:+a,t:String(o.t||'Chung').trim()||'Chung',e:o.e||''};
+}
+function addQs(arr,dt){
+  let n=0;const seen=new Set(DB.qs.map(q=>q.q));
+  for(const x of arr){if(x&&!x.t&&dt)x.t=dt;const q=norm(x);if(q&&!seen.has(q.q)){DB.qs.push(q);seen.add(q.q);n++}}
+  save();return n;
+}
+function go(t){tab=t;render()}
+function render(){
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
+  $('#main').innerHTML=({home:homeV,bank:bankV,imp:impV,docs:docsV,hist:histV,exam:()=>!E?setup():E.done?resV():examV()})[tab]();
+  if(tab=='bank')bl();tick();
+}
+
+// ===== 2. TỔNG QUAN & THỐNG KÊ =====
+function homeV(){
+  const h=DB.hist,avg=h.length?Math.round(h.reduce((s,x)=>s+x.pct,0)/h.length):0;
+  const last=h.slice(-10);
+  const chart=last.length?`<svg viewBox="0 0 320 120" style="width:100%"><line x1="0" y1="100" x2="320" y2="100" style="stroke:var(--bd)"/>${last.map((x,i)=>`<rect x="${i*32+6}" y="${100-x.pct*.9}" width="22" height="${x.pct*.9}" rx="3" style="fill:var(--pr)"/><text x="${i*32+17}" y="${96-x.pct*.9}" font-size="9" text-anchor="middle" style="fill:var(--mu)">${x.pct}</text>`).join('')}</svg>`:'<p class=mu>Chưa có bài làm nào.</p>';
+  const tp={};h.forEach(x=>Object.entries(x.tp||{}).forEach(([k,[r,n]])=>{tp[k]=tp[k]||[0,0];tp[k][0]+=r;tp[k][1]+=n}));
+  const tb=Object.entries(tp).map(([k,[r,n]])=>{const p=Math.round(r/n*100);return`<div>${esc(k)} <span class=mu>— ${r}/${n} (${p}%)</span><div class=bar><i style="width:${p}%;${p<60?'background:var(--no)':''}"></i></div></div>`}).join('')||'<p class=mu>Chưa có dữ liệu.</p>';
+  return`<div class=card><div class=stats><div class=stat><b>${DB.qs.length}</b>câu hỏi</div><div class=stat><b>${h.length}</b>bài đã làm</div><div class=stat><b>${avg}%</b>điểm TB</div><div class=stat><b>${Object.keys(DB.wrong).length}</b>câu hay sai</div></div></div>
+  <div class=card><h2>Tiến độ 10 bài gần nhất (%)</h2>${chart}</div>
+  <div class=card><h2>Độ chính xác theo chủ đề</h2>${tb}</div>`;
+}
+
+// ===== 3. NGÂN HÀNG CÂU HỎI =====
+function bankV(){
+  return`<div class=card><h2>Thêm câu hỏi</h2><label>Câu hỏi</label><textarea id=aq></textarea>
+  ${[0,1,2,3].map(i=>`<label>Đáp án ${'ABCD'[i]}</label><input id=ao${i}>`).join('')}
+  <div class=row><div><label>Đáp án đúng</label><select id=aa><option>A</option><option>B</option><option>C</option><option>D</option></select></div><div><label>Chủ đề</label><input id=at placeholder="Chung"></div></div>
+  <label>Giải thích (tuỳ chọn)</label><input id=ae><button class=pri onclick="addOne()">+ Thêm</button></div>
+  <div class=card><h2>Danh sách (<span id=bc></span>)</h2><div class=row><input id=bs placeholder="Tìm kiếm..." oninput="BF.s=this.value;bl()" value="${esc(BF.s)}"><select id=bt onchange="BF.t=this.value;bl()"><option value="">Mọi chủ đề</option>${topics().map(t=>`<option ${BF.t==t?'selected':''}>${esc(t)}</option>`).join('')}</select></div><div id=bl></div></div>`;
+}
+function bl(){
+  const l=DB.qs.filter(q=>(!BF.t||(q.t||'Chung')==BF.t)&&q.q.toLowerCase().includes(BF.s.toLowerCase()));
+  $('#bc').textContent=l.length;
+  $('#bl').innerHTML=l.slice(0,200).map(q=>`<div class=it><div><b>${esc(q.q)}</b><div class=mu>${q.o.map((o,i)=>`${'ABCDEFGH'[i]}. ${esc(o)}`).join(' · ')}<br>✔ ${'ABCDEFGH'[q.a]} · ${esc(q.t)}</div></div><button class=del onclick="delQ('${q.id}')">Xoá</button></div>`).join('')||'<p class=mu>Trống.</p>';
+}
+function addOne(){
+  const n=addQs([{q:$('#aq').value,o:[0,1,2,3].map(i=>$('#ao'+i).value),a:$('#aa').value,t:$('#at').value,e:$('#ae').value}]);
+  if(!n)return alert('Thiếu nội dung hoặc bị trùng câu hỏi (cần ít nhất 2 đáp án).');render();
+}
+function delQ(id){DB.qs=DB.qs.filter(q=>q.id!=id);delete DB.wrong[id];save();bl()}
+
+// ===== 4. IMPORT: Excel / PDF (qua AI API) / JSON từ Claude chat =====
+const PROMPT=n=>`Hãy đọc tài liệu đính kèm (kể cả chữ trong ảnh scan) rồi trả về DUY NHẤT một JSON (không giải thích, không dùng \`\`\`) theo mẫu:
+{"title":"tên bài học ngắn gọn","summary":"ghi chú ôn tập bằng tiếng Việt, dùng markdown: ## tiêu đề, - gạch đầu dòng, **từ khoá**","questions":[{"q":"câu hỏi","o":["A","B","C","D"],"a":0,"t":"chủ đề","e":"giải thích ngắn vì sao đúng"}]}
+Quy tắc: tạo khoảng ${n} câu trắc nghiệm 4 đáp án, "a" là chỉ số đáp án đúng bắt đầu từ 0, bám sát nội dung tài liệu, mỗi câu đều có giải thích. Nếu tài liệu có sẵn câu hỏi/đáp án thì lấy đúng nguyên văn.`;
+function impV(){
+  return`<div class=card><h2>1. Excel / CSV</h2><p class=mu>Cột: Câu hỏi | A | B | C | D | Đáp án (A-D) | Chủ đề | Giải thích</p>
+  <input type=file id=fx accept=".xlsx,.xls,.csv" onchange="impXlsx(this.files[0])"><button onclick="tpl()">⬇ Tải file mẫu</button></div>
+  <div class=card><h2>2. PDF → AI (API) tự phân tích, tạo đề + ghi chú học</h2><p class=mu>AI đọc cả PDF chữ lẫn PDF scan (không cần OCR riêng). Key lưu trong trình duyệt của cậu, không nằm trong code.</p>
+  <label>Anthropic API key</label><input id=ky type=password placeholder="sk-ant-..." value="${esc(DB.key)}">
+  <div class=row><div><label>Model</label><input id=md value="${esc(DB.model)}"></div><div><label>Số câu muốn tạo</label><input id=nq type=number value=15></div></div>
+  <input type=file id=fp accept=".pdf"><button class=pri onclick="impPdf()">Phân tích PDF</button><p id=st class=mu></p></div>
+  <div class=card><h2>3. Nhờ Claude trong chat (không tốn API)</h2><p class=mu>Gửi PDF vào chat với Claude kèm lời nhắc dưới đây, rồi dán JSON Claude trả về vào ô bên dưới.</p>
+  <button onclick="navigator.clipboard.writeText(PROMPT(15));alert('Đã copy lời nhắc')">Copy lời nhắc</button>
+  <textarea id=pj style="min-height:110px;margin-top:8px" placeholder="Dán JSON vào đây..."></textarea><button class=pri onclick="impJson($('#pj').value)">Nhập JSON</button></div>`;
+}
+function tpl(){
+  const ws=XLSX.utils.aoa_to_sheet([['Câu hỏi','A','B','C','D','Đáp án','Chủ đề','Giải thích'],['Thủ đô của Việt Nam?','Hà Nội','Huế','Đà Nẵng','TP.HCM','A','Địa lý','Hà Nội là thủ đô từ 1976']]);
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Cauhoi');XLSX.writeFile(wb,'mau_cau_hoi.xlsx');
+}
+async function impXlsx(f){
+  if(!f)return;
+  try{
+    const wb=XLSX.read(await f.arrayBuffer());
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+    const arr=rows.filter(r=>/^[A-Da-d]$/.test(String(r[5]).trim())).map(r=>({q:r[0],o:[r[1],r[2],r[3],r[4]],a:String(r[5]).trim(),t:r[6],e:r[7]}));
+    alert(`Đã thêm ${addQs(arr)}/${arr.length} câu.`);render();
+  }catch(e){alert('Lỗi đọc file: '+e.message)}
+}
+function impJson(txt){
+  try{
+    const m=txt.match(/[\[{][\s\S]*[\]}]/);if(!m)throw new Error('Không thấy JSON');
+    const o=JSON.parse(m[0]);const qs=Array.isArray(o)?o:o.questions||[];
+    const n=addQs(qs,o.title);
+    if(o.summary){DB.docs.unshift({id:Date.now().toString(36),title:o.title||'Tài liệu',summary:o.summary,date:new Date().toLocaleString('vi-VN')});save()}
+    alert(`Đã thêm ${n} câu hỏi${o.summary?' và 1 tài liệu học':''}.`);render();
+  }catch(e){alert('JSON không hợp lệ: '+e.message)}
+}
+async function impPdf(){
+  const f=$('#fp').files[0],st=$('#st');
+  DB.key=$('#ky').value.trim();DB.model=$('#md').value.trim()||'claude-sonnet-4-6';save();
+  if(!DB.key)return alert('Nhập API key trước');if(!f)return alert('Chọn file PDF');
+  st.textContent='⏳ Đang đọc file...';
+  try{
+    const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=rej;r.readAsDataURL(f)});
+    st.textContent='⏳ AI đang phân tích (có thể mất 1-2 phút)...';
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':DB.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:DB.model,max_tokens:12000,messages:[{role:'user',content:[{type:'document',source:{type:'base64',media_type:'application/pdf',data:b64}},{type:'text',text:PROMPT(+$('#nq').value||15)}]}]})});
+    const d=await r.json();if(!r.ok)throw new Error(d.error?.message||r.status);
+    impJson(d.content.map(c=>c.text||'').join(''));
+  }catch(e){st.textContent='❌ '+e.message}
+}
+
+// ===== 5. TÀI LIỆU HỌC (do AI tạo từ PDF) =====
+function docsV(){
+  if(DV){const d=DB.docs.find(x=>x.id==DV);if(d)return`<div class=card><button onclick="DV=null;render()">‹ Quay lại</button> <button onclick="dl('${d.id}')">⬇ Tải .md</button><h2 style="margin-top:12px">${esc(d.title)}</h2><p class=mu>${d.date}</p>${md(d.summary)}</div>`}
+  return`<div class=card><h2>Tài liệu học</h2>${DB.docs.map(d=>`<div class=it><div><b>${esc(d.title)}</b><div class=mu>${d.date}</div></div><div><button onclick="DV='${d.id}';render()">Mở</button> <button class=del onclick="if(confirm('Xoá?')){DB.docs=DB.docs.filter(x=>x.id!='${d.id}');save();render()}">Xoá</button></div></div>`).join('')||'<p class=mu>Chưa có. Hãy import PDF ở tab Import.</p>'}</div>`;
+}
+function dl(id){const d=DB.docs.find(x=>x.id==id);down(d.title+'.md',`# ${d.title}\n\n${d.summary}`,'text/markdown')}
+function down(n,c,t){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([c],{type:t}));a.download=n;a.click()}
+
+// ===== 6. TẠO ĐỀ NGẪU NHIÊN & LÀM BÀI (có đếm giờ) =====
+function setup(){
+  const ts=topics(),wn=Object.keys(DB.wrong).length;
+  if(!DB.qs.length)return`<div class=card><h2>Tạo đề</h2><p class=mu>Ngân hàng đang trống. Hãy thêm hoặc import câu hỏi trước.</p></div>`;
+  return`<div class=card><h2>Tạo đề ngẫu nhiên</h2><label>Chủ đề</label><select id=xt><option value="*">Tất cả (${DB.qs.length} câu)</option>${ts.map(t=>`<option value="${esc(t)}">${esc(t)} (${DB.qs.filter(q=>(q.t||'Chung')==t).length})</option>`).join('')}<option value="!">★ Câu hay làm sai (${wn})</option></select>
+  <div class=row><div><label>Số câu</label><input id=xn type=number value=10 min=1></div><div><label>Thời gian (phút, 0 = không giới hạn)</label><input id=xm type=number value=15 min=0></div></div>
+  <label><input type=checkbox id=xs checked> Xáo trộn thứ tự đáp án</label><br><button class=pri onclick="startExam()">Bắt đầu làm bài</button></div>`;
+}
+function startExam(){
+  const t=$('#xt').value;
+  const p=DB.qs.filter(q=>t=='*'||(t=='!'?DB.wrong[q.id]:(q.t||'Chung')==t));
+  if(!p.length)return alert('Không có câu nào phù hợp');
+  const n=Math.min(+$('#xn').value||10,p.length),sh=$('#xs').checked,m=+$('#xm').value||0;
+  const list=shuf(p).slice(0,n).map(q=>{if(!sh)return q;const ix=shuf(q.o.map((_,i)=>i));return{...q,o:ix.map(i=>q.o[i]),a:ix.indexOf(q.a)}});
+  E={list,ans:Array(n).fill(-1),i:0,start:Date.now(),end:m?Date.now()+m*60000:0,done:false};
+  clearInterval(T);T=setInterval(tick,500);render();
+}
+function examV(){
+  const q=E.list[E.i];
+  return`<div class=card><div class=top><b>Câu ${E.i+1}/${E.list.length}</b><span id=tm class=tm></span></div><p class=q>${esc(q.q)}</p>
+  ${q.o.map((o,j)=>`<div class="opt ${E.ans[E.i]==j?'sel':''}" onclick="pick(${j})"><b>${'ABCDEFGH'[j]}.</b> ${esc(o)}</div>`).join('')}
+  <div class=row2><button onclick="nv(-1)">‹ Trước</button><button onclick="nv(1)">Sau ›</button><button class=pri onclick="if(confirm('Nộp bài?'))finish()">Nộp bài</button></div></div>
+  <div class=card><div class=grid>${E.list.map((_,i)=>`<span class="n ${E.ans[i]>=0?'d':''} ${i==E.i?'c':''}" onclick="E.i=${i};render()">${i+1}</span>`).join('')}</div></div>`;
+}
+const pick=j=>{E.ans[E.i]=j;render()};
+const nv=d=>{E.i=Math.max(0,Math.min(E.list.length-1,E.i+d));render()};
+function tick(){
+  const el=$('#tm');if(!el||!E||E.done)return;
+  const ms=E.end?E.end-Date.now():Date.now()-E.start;
+  if(E.end&&ms<=0){finish();return}
+  const s=Math.ceil(Math.abs(ms)/1000);el.textContent=(E.end?'⏱ còn ':'⏱ ')+String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+  if(E.end&&s<60)el.style.color='var(--no)';
+}
+// ===== 7. CHẤM ĐIỂM TỰ ĐỘNG + LƯU LỊCH SỬ =====
+function finish(){
+  clearInterval(T);let r=0;const tp={};
+  E.list.forEach((q,i)=>{
+    const ok=E.ans[i]==q.a;if(ok)r++;
+    const t=q.t||'Chung';tp[t]=tp[t]||[0,0];tp[t][1]++;if(ok)tp[t][0]++;
+    if(ok){if(DB.wrong[q.id]&&--DB.wrong[q.id]<=0)delete DB.wrong[q.id]}else DB.wrong[q.id]=(DB.wrong[q.id]||0)+2;
+  });
+  const n=E.list.length;
+  E.done=true;E.r=r;
+  DB.hist.push({id:Date.now(),date:new Date().toLocaleString('vi-VN'),r,n,pct:Math.round(r/n*100),secs:Math.round((Date.now()-E.start)/1000),tp});
+  save();render();
+}
+function resV(){
+  const n=E.list.length,p=Math.round(E.r/n*100);
+  return`<div class=card><div class=big style="color:var(--${p>=50?'ok':'no'})">${E.r}/${n} (${p}%)</div><p class=mu style="text-align:center">Điểm 10: ${(E.r/n*10).toFixed(1)}</p><button class=pri style="width:100%" onclick="E=null;render()">Làm đề mới</button></div>
+  ${E.list.map((q,i)=>`<div class=card><b>${i+1}. ${esc(q.q)}</b>${q.o.map((o,j)=>`<div class="opt ${j==q.a?'ok':E.ans[i]==j?'no':''}">${'ABCDEFGH'[j]}. ${esc(o)}${j==q.a?' ✔':E.ans[i]==j?' ✘':''}</div>`).join('')}${E.ans[i]<0?'<p class=mu>Chưa trả lời</p>':''}${q.e?`<p class=mu>💡 ${esc(q.e)}</p>`:''}</div>`).join('')}`;
+}
+
+// ===== 8. LỊCH SỬ + SAO LƯU =====
+function histV(){
+  return`<div class=card><h2>Lịch sử kết quả</h2>${[...DB.hist].reverse().map(h=>`<div class=it><div>${h.date}<div class=mu>${h.r}/${h.n} câu · ${(h.secs/60|0)}p${h.secs%60}s</div></div><b style="color:var(--${h.pct>=50?'ok':'no'})">${h.pct}%</b></div>`).join('')||'<p class=mu>Chưa có.</p>'}</div>
+  <div class=card><h2>Sao lưu dữ liệu</h2><p class=mu>Dữ liệu nằm trong trình duyệt này. Xoá cache sẽ mất, nên hãy xuất file định kỳ.</p>
+  <button onclick="down('sao_luu_ontap.json',JSON.stringify({...DB,key:''}),'application/json')">⬇ Xuất sao lưu</button>
+  <input type=file accept=".json" onchange="restore(this.files[0])" style="margin-top:8px"></div>`;
+}
+async function restore(f){
+  if(!f)return;try{const o=JSON.parse(await f.text());DB={...DB,...o,key:DB.key};save();alert('Đã khôi phục');render()}catch(e){alert('File không hợp lệ')}
+}
+render();
+</script></body></html>
